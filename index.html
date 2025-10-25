@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>3×3 カラーボール ランダム生成</title>
+  <style>
+    body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans JP",Arial;margin:24px;background:#f7f8fa;color:#111}
+    h1{font-size:1.25rem;margin-bottom:8px}
+    .controls{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+    label{font-size:0.95rem}
+    input[type=range]{width:200px}
+    button{background:#2563eb;color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button:active{transform:translateY(1px)}
+    .grid{display:grid;grid-template-columns:repeat(3,80px);grid-template-rows:repeat(3,80px);gap:8px}
+    .cell{width:80px;height:80px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;color:white;font-size:1rem;box-shadow:0 2px 6px rgba(0,0,0,0.08)}
+    .cell.empty{background:#fff;border:2px dashed #ddd;color:#444;font-weight:600}
+    .cell.red{background:#ef4444}
+    .cell.blue{background:#3b82f6}
+    .cell.green{background:#10b981}
+    .meta{margin-top:12px;color:#333}
+    .row{display:flex;gap:8px}
+    footer{margin-top:18px;font-size:0.85rem;color:#666}
+    .small{font-size:0.9rem;color:#333}
+    .actions{display:flex;gap:8px}
+  </style>
+</head>
+<body>
+  <h1>3×3 sample generator</h1>
+  <div class="controls">
+    <label>最大空マス数: <span id="maxEmptyLabel">3</span></label>
+    <input id="maxEmpty" type="range" min="0" max="3" value="3">
+    <div class="actions">
+      <button id="generateBtn">生成</button>
+    </div>
+  </div>
+
+  <div id="container">
+    <div id="grid" class="grid" aria-label="3x3 grid">
+      <!-- cells injected here -->
+    </div>
+
+    <div class="meta small">
+      <div>色: <strong>赤</strong>, <strong>青</strong>, <strong>緑</strong>。空は最大 <span id="metaMax">3</span> マスまで。</div>
+      <div id="lastInfo"></div>
+    </div>
+  </div>
+
+  <footer>調整や出力形式を変えたい場合は指示してください。</footer>
+
+  <script>
+    (function(){
+      const COLORS = ['red','blue','green'];
+      const colorNames = {red:'赤', blue:'青', green:'緑'};
+      const gridEl = document.getElementById('grid');
+      const maxEmptyInput = document.getElementById('maxEmpty');
+      const maxEmptyLabel = document.getElementById('maxEmptyLabel');
+      const metaMax = document.getElementById('metaMax');
+      const lastInfo = document.getElementById('lastInfo');
+
+      function createCellEl(value){
+        const div = document.createElement('div');
+        div.className = 'cell';
+        if(value === null){
+          div.classList.add('empty');
+          div.textContent = '';
+        } else {
+          div.classList.add(value);
+          div.textContent = colorNames[value];
+        }
+        return div;
+      }
+
+      function generateGrid(maxEmpty){
+        // choose number of empty cells: random between 0 and maxEmpty
+        const emptyCount = Math.floor(Math.random() * (maxEmpty + 1));
+        // pick positions for empty
+        const indices = Array.from({length:9}, (_,i)=>i);
+        // shuffle and take first emptyCount
+        for(let i=indices.length-1;i>0;i--){
+          const j = Math.floor(Math.random()*(i+1));
+          [indices[i], indices[j]] = [indices[j], indices[i]];
+        }
+        const emptyPositions = new Set(indices.slice(0, emptyCount));
+        const grid = [];
+        for(let i=0;i<9;i++){
+          if(emptyPositions.has(i)) grid.push(null);
+          else grid.push(COLORS[Math.floor(Math.random()*COLORS.length)]);
+        }
+        return grid; // length 9, row-major
+      }
+
+      function renderGrid(grid){
+        gridEl.innerHTML = '';
+        for(let i=0;i<9;i++){
+          const val = grid[i];
+          gridEl.appendChild(createCellEl(val));
+        }
+      }
+
+      function gridToMatrix(grid){
+        const rows = [];
+        for(let r=0;r<3;r++) rows.push(grid.slice(r*3, r*3+3));
+        return rows;
+      }
+
+      function prettyGridText(grid){
+        const rows = gridToMatrix(grid);
+        return rows.map(row => row.map(v => v===null ? '空' : colorNames[v]).join(' | ')).join('\\n');
+      }
+
+      function doGenerate(){
+        const maxEmpty = parseInt(maxEmptyInput.value,10);
+        const g = generateGrid(maxEmpty);
+        renderGrid(g);
+        lastInfo.textContent = `空マス: ${g.filter(x=>x===null).length} / ${maxEmpty}    (行列表記: see console)`;
+        console.log('generated grid (row-major array):', g);
+        console.log('pretty:\\n' + prettyGridText(g));
+        // store current generated grid on container for download
+        container.dataset.latest = JSON.stringify(gridToMatrix(g));
+      }
+
+      document.getElementById('generateBtn').addEventListener('click', doGenerate);
+      document.getElementById('generateMany').addEventListener('click', ()=>{
+        // generate 5 examples and show them in console
+        const maxEmpty = parseInt(maxEmptyInput.value,10);
+        const samples = Array.from({length:5}, ()=> gridToMatrix(generateGrid(maxEmpty)));
+        console.log('5 samples:', samples);
+        alert('5個を生成しました。結果はブラウザのコンソールに表示されます。');
+      });
+
+      maxEmptyInput.addEventListener('input', ()=>{
+        maxEmptyLabel.textContent = maxEmptyInput.value;
+        metaMax.textContent = maxEmptyInput.value;
+      });
+
+      document.getElementById('downloadBtn').addEventListener('click', ()=>{
+        const data = container.dataset.latest || '[]';
+        const blob = new Blob([data], {type:'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'grid.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      // generate an initial grid on load
+      const container = document.getElementById('container');
+      doGenerate();
+
+    })();
+  </script>
+</body>
+</html>
